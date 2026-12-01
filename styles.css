@@ -832,6 +832,49 @@ h2 {
   background: rgba(11, 18, 31, 0.82);
 }
 
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.zoom-controls button,
+.zoom-controls output {
+  display: inline-grid;
+  min-width: 40px;
+  height: 38px;
+  place-items: center;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.zoom-controls button {
+  cursor: pointer;
+}
+
+.zoom-controls button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.zoom-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.zoom-controls #zoom-level {
+  min-width: 58px;
+  border-color: transparent;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
 .zoomed-photo-stage {
   position: relative;
   width: 100%;
@@ -839,7 +882,22 @@ h2 {
   max-height: calc(100dvh - 130px);
   min-height: 220px;
   overflow: hidden;
+  cursor: crosshair;
   touch-action: none;
+}
+
+.zoomed-photo-stage.is-zoomed {
+  cursor: grab;
+}
+
+.zoomed-photo-stage.is-panning {
+  cursor: grabbing;
+}
+
+.zoomed-photo-content {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
 }
 
 .zoomed-photo-stage img {
@@ -870,6 +928,13 @@ h2 {
   margin: 8px 0 0;
   color: #d3d9e5;
   font-size: 12px;
+  text-align: center;
+}
+
+.zoom-help {
+  margin: 3px 0 0;
+  color: #aeb8c9;
+  font-size: 11px;
   text-align: center;
 }
 

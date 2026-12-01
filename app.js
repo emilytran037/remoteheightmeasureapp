@@ -14,8 +14,13 @@ const notice = document.querySelector("#notice");
 const calibrationLoadStatus = document.querySelector("#calibration-load-status");
 const photoDialog = document.querySelector("#photo-dialog");
 const zoomedPhotoStage = document.querySelector("#zoomed-photo-stage");
+const zoomedPhotoContent = document.querySelector("#zoomed-photo-content");
 const zoomedPhoto = document.querySelector("#zoomed-photo");
 const photoDialogCaption = document.querySelector("#photo-dialog-caption");
+const zoomLevel = document.querySelector("#zoom-level");
+const zoomInButton = document.querySelector("#zoom-in");
+const zoomOutButton = document.querySelector("#zoom-out");
+const zoomResetButton = document.querySelector("#zoom-reset");
 
 let nextPhotoId = 1;
 const photos = Array.from({ length: MIN_PHOTOS }, () => createPhotoSlot());
@@ -23,6 +28,14 @@ let noticeTimeout;
 let zoomedPhotoId = null;
 let activePointDrag = null;
 let calibrationProfiles = [];
+const MIN_PHOTO_ZOOM = 1;
+const MAX_PHOTO_ZOOM = 6;
+const zoomPointers = new Map();
+let photoZoomScale = MIN_PHOTO_ZOOM;
+let photoZoomX = 0;
+let photoZoomY = 0;
+let zoomTapCandidate = null;
+let zoomPointerMoved = false;
 
 function createPhotoSlot() {
   return {
@@ -95,9 +108,188 @@ function renderZoomPhotoMarkers() {
     return;
   }
 
-  zoomedPhotoStage.querySelectorAll(".point-marker").forEach((marker) => marker.remove());
-  zoomedPhotoStage.insertAdjacentHTML("beforeend", `${renderPointMarker(photo, "top")}${renderPointMarker(photo, "bottom")}`);
-  positionPointMarkers(photo, zoomedPhotoStage);
+  zoomedPhotoContent.querySelectorAll(".point-marker").forEach((marker) => marker.remove());
+  zoomedPhotoContent.insertAdjacentHTML("beforeend", `${renderPointMarker(photo, "top")}${renderPointMarker(photo, "bottom")}`);
+  positionPointMarkers(photo, zoomedPhotoContent);
+}
+
+function constrainPhotoZoomOffsets() {
+  const maxOffsetX = zoomedPhotoStage.clientWidth * (1 - photoZoomScale);
+  const maxOffsetY = zoomedPhotoStage.clientHeight * (1 - photoZoomScale);
+  photoZoomX = Math.max(maxOffsetX, Math.min(0, photoZoomX));
+  photoZoomY = Math.max(maxOffsetY, Math.min(0, photoZoomY));
+}
+
+function applyPhotoZoom() {
+  constrainPhotoZoomOffsets();
+  zoomedPhotoContent.style.transform =
+    `translate(${photoZoomX}px, ${photoZoomY}px) scale(${photoZoomScale})`;
+  zoomedPhotoStage.classList.toggle("is-zoomed", photoZoomScale > MIN_PHOTO_ZOOM);
+  zoomLevel.value = `${Math.round(photoZoomScale * 100)}%`;
+  zoomOutButton.disabled = photoZoomScale <= MIN_PHOTO_ZOOM;
+  zoomInButton.disabled = photoZoomScale >= MAX_PHOTO_ZOOM;
+}
+
+function setPhotoZoom(scale, anchorX, anchorY, panX, panY) {
+  const stageWidth = zoomedPhotoStage.clientWidth;
+  const stageHeight = zoomedPhotoStage.clientHeight;
+  const centerX = anchorX ?? stageWidth / 2;
+  const centerY = anchorY ?? stageHeight / 2;
+  const nextScale = Math.max(MIN_PHOTO_ZOOM, Math.min(MAX_PHOTO_ZOOM, scale));
+  const scaleRatio = nextScale / photoZoomScale;
+
+  photoZoomX = centerX - (centerX - photoZoomX) * scaleRatio + (panX || 0);
+  photoZoomY = centerY - (centerY - photoZoomY) * scaleRatio + (panY || 0);
+  photoZoomScale = nextScale;
+  applyPhotoZoom();
+}
+
+function resetPhotoZoom() {
+  photoZoomScale = MIN_PHOTO_ZOOM;
+  photoZoomX = 0;
+  photoZoomY = 0;
+  applyPhotoZoom();
+}
+
+function placePhotoPoint(photo, image, clientX, clientY) {
+  if (!photo || !image || !photo.imageWidth || !photo.imageHeight) {
+    return false;
+  }
+
+  const point = pointAtPointer(photo, image, clientX, clientY, false);
+  if (!point) {
+    return false;
+  }
+
+  photo[`${photo.activePoint}Point`] = point;
+  refreshCorrectedPoints(photo);
+  if (photo.activePoint === "top" && !photo.bottomPoint) {
+    photo.activePoint = "bottom";
+  }
+  renderPhotoCards();
+  return true;
+}
+
+function handleZoomPointerDown(event) {
+  if (event.target instanceof Element && event.target.closest(".point-marker")) {
+    return;
+  }
+
+  if (event.button !== 0) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+
+  const pointer = {
+    x: event.clientX,
+    y: event.clientY,
+    startX: event.clientX,
+    startY: event.clientY,
+  };
+  zoomPointers.set(event.pointerId, pointer);
+  zoomedPhotoStage.setPointerCapture(event.pointerId);
+
+  if (zoomPointers.size === 1) {
+    zoomTapCandidate = { pointerId: event.pointerId };
+    zoomPointerMoved = false;
+  } else {
+    zoomTapCandidate = null;
+    zoomPointerMoved = true;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function handleZoomPointerMove(event) {
+  const pointer = zoomPointers.get(event.pointerId);
+  if (!pointer) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (zoomPointers.size >= 2) {
+    const activePointers = Array.from(zoomPointers.entries()).slice(0, 2);
+    if (!activePointers.some(([pointerId]) => pointerId === event.pointerId)) {
+      return;
+    }
+
+    const [firstBefore, secondBefore] = activePointers.map(([, position]) => position);
+    const centerBefore = {
+      x: (firstBefore.x + secondBefore.x) / 2,
+      y: (firstBefore.y + secondBefore.y) / 2,
+    };
+    const distanceBefore = Math.hypot(firstBefore.x - secondBefore.x, firstBefore.y - secondBefore.y);
+    zoomPointers.set(event.pointerId, { ...pointer, x: event.clientX, y: event.clientY });
+    const [firstAfter, secondAfter] = activePointers.map(([pointerId, position]) =>
+      pointerId === event.pointerId ? zoomPointers.get(pointerId) : position
+    );
+    const centerAfter = {
+      x: (firstAfter.x + secondAfter.x) / 2,
+      y: (firstAfter.y + secondAfter.y) / 2,
+    };
+    const distanceAfter = Math.hypot(firstAfter.x - secondAfter.x, firstAfter.y - secondAfter.y);
+    const stageRect = zoomedPhotoStage.getBoundingClientRect();
+
+    zoomTapCandidate = null;
+    zoomPointerMoved = true;
+    if (distanceBefore > 0) {
+      setPhotoZoom(
+        photoZoomScale * (distanceAfter / distanceBefore),
+        centerBefore.x - stageRect.left,
+        centerBefore.y - stageRect.top,
+        centerAfter.x - centerBefore.x,
+        centerAfter.y - centerBefore.y
+      );
+    }
+    return;
+  }
+
+  const deltaX = event.clientX - pointer.x;
+  const deltaY = event.clientY - pointer.y;
+  const movedX = event.clientX - pointer.startX;
+  const movedY = event.clientY - pointer.startY;
+  zoomPointers.set(event.pointerId, { ...pointer, x: event.clientX, y: event.clientY });
+
+  if (Math.hypot(movedX, movedY) > 4) {
+    zoomTapCandidate = null;
+    zoomPointerMoved = true;
+    if (photoZoomScale > MIN_PHOTO_ZOOM) {
+      photoZoomX += deltaX;
+      photoZoomY += deltaY;
+      zoomedPhotoStage.classList.add("is-panning");
+      applyPhotoZoom();
+    }
+  }
+}
+
+function finishZoomPointer(event, allowTap) {
+  if (!zoomPointers.has(event.pointerId)) {
+    return;
+  }
+
+  const shouldPlacePoint =
+    allowTap &&
+    zoomPointers.size === 1 &&
+    zoomTapCandidate?.pointerId === event.pointerId &&
+    !zoomPointerMoved;
+  zoomPointers.delete(event.pointerId);
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (shouldPlacePoint) {
+    const photo = photos.find((item) => item.id === zoomedPhotoId);
+    placePhotoPoint(photo, zoomedPhotoStage.querySelector("img"), event.clientX, event.clientY);
+  }
+
+  if (zoomPointers.size === 0) {
+    zoomTapCandidate = null;
+    zoomPointerMoved = false;
+    zoomedPhotoStage.classList.remove("is-panning");
+  }
 }
 
 function pointAtPointer(photo, image, clientX, clientY, clampToImage) {
@@ -186,7 +378,10 @@ function renderCalibrationControls(photo) {
 
 function updatePhotoMarkerPositions(photo) {
   document.querySelectorAll(`.point-marker[data-photo-id="${photo.id}"]`).forEach((marker) => {
-    positionPointMarkers(photo, marker.closest("[data-point-stage]"));
+    positionPointMarkers(
+      photo,
+      marker.closest(".zoomed-photo-content") ?? marker.closest("[data-point-stage]")
+    );
   });
 }
 
@@ -204,6 +399,10 @@ function openPhotoZoom(photo) {
   zoomedPhoto.src = photo.imageUrl;
   zoomedPhoto.alt = `Photo ${photos.indexOf(photo) + 1}`;
   photoDialogCaption.textContent = `Photo ${photos.indexOf(photo) + 1}`;
+  zoomPointers.clear();
+  zoomTapCandidate = null;
+  zoomPointerMoved = false;
+  resetPhotoZoom();
   photoDialog.showModal();
   renderZoomPhotoMarkers();
 }
@@ -411,6 +610,31 @@ function updateActualHeightMessage() {
   errorMessage.textContent = "Error available after measurement.";
 }
 
+  zoomedPhotoStage.addEventListener("pointerdown", handleZoomPointerDown);
+  zoomedPhotoStage.addEventListener("pointermove", handleZoomPointerMove);
+  zoomedPhotoStage.addEventListener("pointerup", (event) => finishZoomPointer(event, true));
+  zoomedPhotoStage.addEventListener("pointercancel", (event) => finishZoomPointer(event, false));
+  zoomedPhotoStage.addEventListener("wheel", (event) => {
+    const stageRect = zoomedPhotoStage.getBoundingClientRect();
+    const scaleFactor = Math.exp(-event.deltaY * 0.0015);
+    setPhotoZoom(
+      photoZoomScale * scaleFactor,
+      event.clientX - stageRect.left,
+      event.clientY - stageRect.top
+    );
+    event.preventDefault();
+  }, { passive: false });
+
+  zoomInButton.addEventListener("click", () => {
+    setPhotoZoom(photoZoomScale * 1.25);
+  });
+
+  zoomOutButton.addEventListener("click", () => {
+    setPhotoZoom(photoZoomScale / 1.25);
+  });
+
+  zoomResetButton.addEventListener("click", resetPhotoZoom);
+
 document.addEventListener("pointerdown", (event) => {
   if (!(event.target instanceof Element)) {
     return;
@@ -443,23 +667,7 @@ document.addEventListener("pointerdown", (event) => {
   }
 
   const image = stage.querySelector("img");
-  if (!photo || !image || !photo.imageWidth || !photo.imageHeight) {
-    return;
-  }
-
-  const point = pointAtPointer(photo, image, event.clientX, event.clientY, false);
-  if (!point) {
-    return;
-  }
-
-  photo[`${photo.activePoint}Point`] = point;
-  refreshCorrectedPoints(photo);
-
-  if (photo.activePoint === "top" && !photo.bottomPoint) {
-    photo.activePoint = "bottom";
-  }
-
-  renderPhotoCards();
+  placePhotoPoint(photo, image, event.clientX, event.clientY);
 });
 
 document.addEventListener("pointermove", (event) => {
@@ -711,6 +919,10 @@ photoDialog.addEventListener("click", (event) => {
 
 photoDialog.addEventListener("close", () => {
   zoomedPhotoId = null;
+  zoomPointers.clear();
+  zoomTapCandidate = null;
+  zoomPointerMoved = false;
+  zoomedPhotoStage.classList.remove("is-panning");
 });
 
 unitsSelect.addEventListener("change", updateUnits);
