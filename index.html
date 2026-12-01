@@ -7,6 +7,7 @@
     <meta name="description" content="A simple workspace for measuring height from multiple photos.">
     <title>Remote Height Measurement App</title>
     <link rel="stylesheet" href="styles.css">
+    <script src="calibration.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -33,6 +34,8 @@
 
           <p class="hint">Photo 1 is the leftmost picture. Place every following photo farther to the right, and enter each photo's increasing distance from Photo 1. Ideally, keep the camera level and with the same orientation/zoom between photos.</p>
           <p class="point-guidance">For every photo, select the same physical top and bottom points on the object, ideally on one vertical edge. Select the same real locations each time.</p>
+          <p class="calibration-guidance">Calibration profiles describe the camera's focus setting, not its distance from the object. If AE/AF Lock stayed fixed, assign the same profile to each photo; if focus changed, choose a profile separately for each photo.</p>
+          <p id="calibration-load-status" class="calibration-load-status" role="status" aria-live="polite">Loading provisional camera profiles…</p>
           <div id="photo-list" class="photo-list" aria-live="polite"></div>
           <div id="point-selection-summary" class="point-selection-summary" aria-live="polite"></div>
           <div class="photo-actions">

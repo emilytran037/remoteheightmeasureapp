@@ -11,6 +11,7 @@ const unitsSelect = document.querySelector("#units");
 const actualHeightInput = document.querySelector("#actual-height");
 const errorMessage = document.querySelector("#error-message");
 const notice = document.querySelector("#notice");
+const calibrationLoadStatus = document.querySelector("#calibration-load-status");
 const photoDialog = document.querySelector("#photo-dialog");
 const zoomedPhotoStage = document.querySelector("#zoomed-photo-stage");
 const zoomedPhoto = document.querySelector("#zoomed-photo");
@@ -21,6 +22,7 @@ const photos = Array.from({ length: MIN_PHOTOS }, () => createPhotoSlot());
 let noticeTimeout;
 let zoomedPhotoId = null;
 let activePointDrag = null;
+let calibrationProfiles = [];
 
 function createPhotoSlot() {
   return {
@@ -30,6 +32,7 @@ function createPhotoSlot() {
     imageHeight: null,
     topPoint: null,
     bottomPoint: null,
+    calibrationProfileId: null,
     activePoint: "top",
     distanceFromPhoto1: "",
   };
@@ -97,40 +100,88 @@ function renderZoomPhotoMarkers() {
   positionPointMarkers(photo, zoomedPhotoStage);
 }
 
-function getDisplayedImageBounds(photo, image) {
-  const imageRect = image.getBoundingClientRect();
-  const scale = Math.min(imageRect.width / photo.imageWidth, imageRect.height / photo.imageHeight);
-  const width = photo.imageWidth * scale;
-  const height = photo.imageHeight * scale;
-
-  return {
-    left: imageRect.left + (imageRect.width - width) / 2,
-    top: imageRect.top + (imageRect.height - height) / 2,
-    width,
-    height,
-    scale,
-  };
+function pointAtPointer(photo, image, clientX, clientY, clampToImage) {
+  return Calibration.pointFromDisplay(
+    clientX,
+    clientY,
+    image.getBoundingClientRect(),
+    photo.imageWidth,
+    photo.imageHeight,
+    clampToImage
+  );
 }
 
-function pointAtPointer(photo, image, clientX, clientY, clampToImage) {
-  const bounds = getDisplayedImageBounds(photo, image);
-  if (!bounds.scale || !bounds.width || !bounds.height) {
-    return null;
+function getCalibrationProfile(photo) {
+  return calibrationProfiles.find((profile) => profile.profile_id === photo.calibrationProfileId) ?? null;
+}
+
+function refreshCorrectedPoints(photo) {
+  const profile = getCalibrationProfile(photo);
+  photo.calibrationError = null;
+
+  ["topPoint", "bottomPoint"].forEach((key) => {
+    const point = photo[key];
+    if (!point) {
+      return;
+    }
+
+    point.undistortedCameraCoordinates = null;
+    if (!profile || !photo.imageWidth || !photo.imageHeight) {
+      return;
+    }
+
+    if (!Calibration.cameraMatrixForImage(profile, photo.imageWidth, photo.imageHeight)) {
+      return;
+    }
+
+    try {
+      point.undistortedCameraCoordinates = {
+        profileId: profile.profile_id,
+        ...Calibration.undistortPixel(point, profile, photo.imageWidth, photo.imageHeight),
+      };
+    } catch (error) {
+      if (!(error instanceof RangeError)) {
+        throw error;
+      }
+      photo.calibrationError = error.message;
+    }
+  });
+}
+
+function renderCalibrationControls(photo) {
+  const profile = getCalibrationProfile(photo);
+  const matrix = profile && photo.imageWidth && photo.imageHeight
+    ? Calibration.cameraMatrixForImage(profile, photo.imageWidth, photo.imageHeight)
+    : null;
+  let status = "Optional: choose the focus setting used for this photo. Each profile is provisional.";
+
+  if (profile && !photo.imageWidth) {
+    status = `${profile.display_name} · PROVISIONAL. Reading oriented image dimensions…`;
+  } else if (profile && !matrix) {
+    status = `${profile.display_name} · PROVISIONAL. Warning: this image (${photo.imageWidth} × ${photo.imageHeight}) has an incompatible aspect ratio; corrected coordinates are unavailable.`;
+  } else if (profile) {
+    const resolutionNote =
+      photo.imageWidth === profile.image_width && photo.imageHeight === profile.image_height
+        ? `Using ${photo.imageWidth} × ${photo.imageHeight} calibration dimensions.`
+        : `Intrinsic matrix scaled for ${photo.imageWidth} × ${photo.imageHeight}; distortion coefficients are unchanged.`;
+    status = `${profile.display_name} · PROVISIONAL. ${resolutionNote}`;
   }
 
-  let offsetX = clientX - bounds.left;
-  let offsetY = clientY - bounds.top;
-  if (!clampToImage && (offsetX < 0 || offsetY < 0 || offsetX >= bounds.width || offsetY >= bounds.height)) {
-    return null;
+  if (photo.calibrationError) {
+    status += ` Correction unavailable: ${photo.calibrationError}`;
   }
 
-  offsetX = Math.max(0, Math.min(offsetX, bounds.width));
-  offsetY = Math.max(0, Math.min(offsetY, bounds.height));
-
-  return {
-    x: Math.min(photo.imageWidth - 1, Math.round(offsetX / bounds.scale)),
-    y: Math.min(photo.imageHeight - 1, Math.round(offsetY / bounds.scale)),
-  };
+  return `
+    <div class="calibration-control">
+      <label class="calibration-field" for="calibration-${photo.id}">
+        Camera calibration
+        <select id="calibration-${photo.id}" class="calibration-select" data-calibration-profile="${photo.id}"${calibrationProfiles.length ? "" : " disabled"}>
+          <option value="">No profile selected</option>
+          ${calibrationProfiles.map((item) => `<option value="${item.profile_id}"${item.profile_id === photo.calibrationProfileId ? " selected" : ""}>${item.display_name} (provisional)</option>`).join("")}
+        </select>
+      </label>
+      <p class="calibration-status${profile && !matrix ? " is-warning" : ""}" data-calibration-status="${photo.id}">${status}</p>
+    </div>`;
 }
 
 function updatePhotoMarkerPositions(photo) {
@@ -233,6 +284,7 @@ function renderPhotoCards() {
       }
       <input class="photo-input" id="photo-file-${photo.id}" type="file" accept="image/*" aria-label="Choose image for Photo ${position}">
       <div class="photo-position-info">
+        ${photo.imageUrl ? renderCalibrationControls(photo) : ""}
         ${
           position === 1
             ? `<div class="baseline-note">Leftmost photo · Starting position</div>`
@@ -286,12 +338,36 @@ function getPhotoMeasurementData() {
       position,
       imageWidth: photo.imageWidth,
       imageHeight: photo.imageHeight,
-      topPoint: photo.topPoint ? { ...photo.topPoint } : null,
-      bottomPoint: photo.bottomPoint ? { ...photo.bottomPoint } : null,
+      calibrationProfileId: photo.calibrationProfileId,
+      calibrationProfileName: getCalibrationProfile(photo)?.display_name ?? null,
+      calibrationCompatible: Boolean(
+        getCalibrationProfile(photo) &&
+        Calibration.cameraMatrixForImage(getCalibrationProfile(photo), photo.imageWidth, photo.imageHeight)
+      ),
+      topPoint: copyPoint(photo.topPoint),
+      bottomPoint: copyPoint(photo.bottomPoint),
       distanceFromPhoto1: position === 1
         ? 0
         : photo.distanceFromPhoto1 === "" ? null : Number(photo.distanceFromPhoto1),
     }));
+}
+
+function copyPoint(point) {
+  if (!point) {
+    return null;
+  }
+
+  return {
+    x: point.x,
+    y: point.y,
+    undistortedCameraCoordinates: point.undistortedCameraCoordinates
+      ? {
+          profileId: point.undistortedCameraCoordinates.profileId,
+          normalized: { ...point.undistortedCameraCoordinates.normalized },
+          pixel: { ...point.undistortedCameraCoordinates.pixel },
+        }
+      : null,
+  };
 }
 
 function showNotice(message) {
@@ -377,6 +453,7 @@ document.addEventListener("pointerdown", (event) => {
   }
 
   photo[`${photo.activePoint}Point`] = point;
+  refreshCorrectedPoints(photo);
 
   if (photo.activePoint === "top" && !photo.bottomPoint) {
     photo.activePoint = "bottom";
@@ -397,6 +474,7 @@ document.addEventListener("pointermove", (event) => {
   }
 
   photo[`${type}Point`] = point;
+  refreshCorrectedPoints(photo);
   updatePhotoMarkerPositions(photo);
 });
 
@@ -437,6 +515,7 @@ photoList.addEventListener("click", (event) => {
     if (photo) {
       photo[`${target.dataset.deletePoint}Point`] = null;
       photo.activePoint = target.dataset.deletePoint;
+      refreshCorrectedPoints(photo);
       renderPhotoCards();
     }
     return;
@@ -467,6 +546,7 @@ photoList.addEventListener("click", (event) => {
     photo.imageHeight = null;
     photo.topPoint = null;
     photo.bottomPoint = null;
+    photo.calibrationError = null;
     photo.activePoint = "top";
     renderPhotoCards();
     showNotice("Photo deleted.");
@@ -527,11 +607,22 @@ photoList.addEventListener("load", (event) => {
 
   photo.imageWidth = image.naturalWidth;
   photo.imageHeight = image.naturalHeight;
+  refreshCorrectedPoints(photo);
   renderPhotoCards();
 }, true);
 
 photoList.addEventListener("change", (event) => {
   const input = event.target;
+  if (input instanceof HTMLSelectElement && input.dataset.calibrationProfile) {
+    const photo = photos.find((item) => item.id === Number(input.dataset.calibrationProfile));
+    if (photo) {
+      photo.calibrationProfileId = input.value || null;
+      refreshCorrectedPoints(photo);
+      renderPhotoCards();
+    }
+    return;
+  }
+
   if (!(input instanceof HTMLInputElement) || !input.classList.contains("photo-input")) {
     return;
   }
@@ -573,6 +664,7 @@ photoList.addEventListener("change", (event) => {
     }
     photo.imageWidth = image.naturalWidth;
     photo.imageHeight = image.naturalHeight;
+    refreshCorrectedPoints(photo);
     renderPhotoCards();
     showNotice("Photo selected. Select its top and bottom points.");
   };
@@ -585,6 +677,7 @@ photoList.addEventListener("change", (event) => {
     photo.imageUrl = null;
     photo.imageWidth = null;
     photo.imageHeight = null;
+    photo.calibrationError = null;
     renderPhotoCards();
     showNotice("The selected image could not be loaded. Choose another image.");
   };
@@ -626,3 +719,26 @@ actualHeightInput.addEventListener("input", updateActualHeightMessage);
 renderPhotoCards();
 updateUnits();
 updateActualHeightMessage();
+
+async function loadCalibrationProfiles() {
+  try {
+    const response = await fetch("./calibration-profiles.json");
+    if (!response.ok) {
+      throw new Error(`Profile request failed with HTTP ${response.status}.`);
+    }
+
+    const data = await response.json();
+    calibrationProfiles = Calibration.validateProfiles(data.profiles);
+    calibrationLoadStatus.textContent =
+      `${calibrationProfiles.length} iPhone XS Wide 1x focus profiles are available; all are provisional.`;
+  } catch (error) {
+    console.error("Unable to load calibration profiles.", error);
+    calibrationLoadStatus.textContent =
+      "Calibration profiles could not be loaded. Photo upload and point selection remain available, but corrected coordinates are unavailable.";
+    calibrationLoadStatus.classList.add("is-warning");
+  }
+
+  renderPhotoCards();
+}
+
+loadCalibrationProfiles();

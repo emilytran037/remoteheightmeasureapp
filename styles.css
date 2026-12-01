@@ -278,6 +278,53 @@ h2 {
   font-weight: 600;
 }
 
+.calibration-load-status {
+  margin: 0 0 12px;
+  color: #53617a;
+  font-size: 12px;
+}
+
+.calibration-guidance {
+  margin: 0 0 8px;
+  color: #78859b;
+  font-size: 12px;
+}
+
+.calibration-control {
+  margin: 8px 0;
+}
+
+.calibration-field {
+  display: block;
+  color: #53617a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.calibration-select {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 5px;
+  padding: 0 9px;
+  border: 1px solid #dce2ec;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.calibration-status {
+  margin: 5px 0 0;
+  color: #78859b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.calibration-status.is-warning,
+.calibration-load-status.is-warning {
+  color: #9a5c08;
+}
+
 .distance-input-wrap {
   display: flex;
   align-items: center;
@@ -638,39 +685,46 @@ h2 {
 .point-marker {
   position: absolute;
   z-index: 1;
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
+  width: 28px;
+  height: 28px;
   transform: translate(-50%, -50%);
-  border: 2px solid #fff;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+  background: transparent;
   cursor: pointer;
   touch-action: none;
 }
 
 .point-marker::before {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
+  position: absolute;
+  inset: 3px;
+  background:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.95) calc(50% - 0.5px), rgba(255, 255, 255, 0.95) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.95) calc(50% - 0.5px), rgba(255, 255, 255, 0.95) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
   content: "";
 }
 
-.point-marker-top {
-  background: #238a49;
+.point-marker::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  content: "";
 }
 
-.point-marker-top::before {
-  background: #39bd68;
+.point-marker-top::after {
+  background: rgba(57, 189, 104, 0.58);
 }
 
-.point-marker-bottom {
-  background: #285dbf;
-}
-
-.point-marker-bottom::before {
-  background: #4c8cff;
+.point-marker-bottom::after {
+  background: rgba(76, 140, 255, 0.58);
 }
 
 .point-selection-summary {
