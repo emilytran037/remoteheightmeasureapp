@@ -71,7 +71,38 @@ const Triangulation = (() => {
     return { u1, v1, u2, v2, disparity, fx, fy, cx, cy, baseline, X, Y, Z };
   }
 
-  return { calculatePoint };
+  function calculateHeight({ top, bottom, actualHeight = null }) {
+    const pointHasFiniteCoordinates = (point) =>
+      point &&
+      ["X", "Y", "Z"].every((coordinate) =>
+        typeof point[coordinate] === "number" && Number.isFinite(point[coordinate])
+      );
+    if (!pointHasFiniteCoordinates(top) || !pointHasFiniteCoordinates(bottom)) {
+      throw new TypeError("Both triangulated points must contain finite X, Y, and Z coordinates.");
+    }
+
+    const height = Math.abs(top.Y - bottom.Y);
+    if (!Number.isFinite(height)) {
+      throw new RangeError("The triangulated points do not produce a finite height.");
+    }
+
+    if (actualHeight === null || actualHeight === "") {
+      return { height, actualHeight: null, absoluteDifference: null, percentError: null };
+    }
+    if (typeof actualHeight !== "number" || !Number.isFinite(actualHeight) || actualHeight <= 0) {
+      throw new RangeError("Enter a valid actual object height greater than zero.");
+    }
+
+    const absoluteDifference = Math.abs(height - actualHeight);
+    const percentError = (absoluteDifference / actualHeight) * 100;
+    if (!Number.isFinite(absoluteDifference) || !Number.isFinite(percentError)) {
+      throw new RangeError("The height comparison does not produce finite results.");
+    }
+
+    return { height, actualHeight, absoluteDifference, percentError };
+  }
+
+  return { calculatePoint, calculateHeight };
 })();
 
 if (typeof window !== "undefined") {

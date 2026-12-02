@@ -33,11 +33,18 @@
             </div>
           </div>
 
-          <p class="hint">Photo 1 is the leftmost picture. Place every following photo farther to the right, and enter each photo's increasing distance from Photo 1. Ideally, keep the camera level and with the same orientation/zoom between photos.</p>
-          <p class="hint">For triangulation, the Photo 2 baseline is the horizontal distance the camera moved between Photo 1 and Photo 2. It is not the distance from the camera to the object. The baseline and X/Y/Z use the global Units selection; choose units before entering the baseline, because changing units later changes the label but does not convert the entered value.</p>
-          <p class="point-guidance">For every photo, select the same physical top and bottom points on the object, ideally on one vertical edge. Select the same real locations each time.</p>
-          <p class="calibration-guidance">Calibration profiles describe the camera's focus setting, not its distance from the object. If AE/AF Lock stayed fixed, assign the same profile to each photo; if focus changed, choose a profile separately for each photo.</p>
-          <p id="calibration-load-status" class="calibration-load-status" role="status" aria-live="polite">Loading provisional camera profiles…</p>
+          <div class="unit-control">
+            <label for="units">Units</label>
+            <select id="units" name="units">
+              <option value="cm">Centimeters (cm)</option>
+              <option value="in">Inches (in)</option>
+              <option value="mm">Millimeters (mm)</option>
+            </select>
+          </div>
+
+          <p class="hint">Photo 1 is the picture taken with the camera at the leftmost position. For subsequent photos, move the camera horizontally to the right, and enter each photo's increasing distance from Photo 1. Keep the camera level and use the same orientation, zoom, and focus settings between photos.</p>
+          <p class="point-guidance">For every photo, select the same physical top and bottom points on one vertical edge of the object.</p>
+          <p id="calibration-load-status" class="calibration-load-status" role="status" aria-live="polite">Loading camera profiles…</p>
           <div id="photo-list" class="photo-list" aria-live="polite"></div>
           <div id="point-selection-summary" class="point-selection-summary" aria-live="polite"></div>
           <div class="photo-actions">
@@ -55,45 +62,36 @@
             </div>
           </div>
 
-          <div class="unit-control">
-            <label for="units">Units</label>
-            <select id="units" name="units">
-              <option value="cm">Centimeters (cm)</option>
-              <option value="in">Inches (in)</option>
-              <option value="mm">Millimeters (mm)</option>
-            </select>
-          </div>
-
-          <section class="triangulation-panel" aria-labelledby="triangulation-title">
-            <h3 id="triangulation-title">Two-photo 3D point</h3>
-            <p class="triangulation-note">
-              Uses Photo 1 and Photo 2 only. The same provisional calibration profile must be selected for both.
-              Select matching physical top and bottom points; each is calculated separately, not as object height.
-              Coordinates use +X right, +Y down in the image, and +Z away from the camera.
-            </p>
-            <button id="calculate-point" class="button button-secondary" type="button">Calculate 3D Point</button>
+          <section class="triangulation-panel" aria-label="Point calculation">
+            <button id="calculate-point" class="button button-primary" type="button">Calculate height</button>
             <p id="triangulation-message" class="triangulation-message" role="alert" hidden></p>
-            <div id="triangulation-result" class="triangulation-results" aria-live="polite" hidden></div>
           </section>
 
           <div class="result-grid">
             <div class="estimated-result">
-              <span class="result-label">Estimated height</span>
-              <div class="estimated-value"><span id="estimated-height">—</span><span id="estimated-unit">cm</span></div>
-              <p class="result-note">Awaiting measurement.</p>
+              <span class="result-label">Calculated height</span>
+              <div class="estimated-value"><span id="calculated-height">—</span><span id="calculated-unit">cm</span></div>
             </div>
 
             <div class="actual-result">
-              <label for="actual-height">Actual height <span class="optional">(optional)</span></label>
+              <label for="actual-height">Actual object height <span class="optional">(optional)</span></label>
               <div class="input-with-unit">
                 <input id="actual-height" name="actual-height" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 24">
                 <span id="actual-unit" class="input-unit">cm</span>
               </div>
-              <p id="error-message" class="validation-message" aria-live="polite">
-                Enter actual height to see error.
-              </p>
+              <div id="height-comparison" class="height-comparison" hidden>
+                <p><strong>Absolute difference:</strong> <span id="height-difference"></span></p>
+                <p><strong>Percent error:</strong> <span id="percent-error"></span></p>
+              </div>
+              <p id="error-message" class="validation-message" aria-live="polite"></p>
             </div>
           </div>
+
+          <details id="triangulation-details" class="triangulation-details" hidden>
+            <summary>View/hide photo 3D coordinates</summary>
+            <p class="triangulation-note">Coordinates use +X right, +Y down, and +Z away from the camera.</p>
+            <div id="triangulation-result" class="triangulation-results" aria-live="polite" hidden></div>
+          </details>
         </section>
       </main>
     </div>
@@ -106,13 +104,17 @@
         <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
         <button id="zoom-reset" type="button">Reset</button>
       </div>
+      <div class="zoom-point-controls" role="group" aria-label="Point to place">
+        <button class="zoom-point-selector zoom-point-selector-top is-active" type="button" data-zoom-select-point="top" aria-pressed="true">Select top point</button>
+        <button class="zoom-point-selector zoom-point-selector-bottom" type="button" data-zoom-select-point="bottom" aria-pressed="false">Select bottom point</button>
+      </div>
       <div id="zoomed-photo-stage" class="zoomed-photo-stage" data-point-stage="">
         <div id="zoomed-photo-content" class="zoomed-photo-content">
           <img id="zoomed-photo" alt="">
         </div>
       </div>
       <p id="photo-dialog-caption" class="photo-dialog-caption"></p>
-      <p class="zoom-help">Pinch or scroll to zoom; drag to pan when zoomed.</p>
+      <p class="zoom-help">Choose a point, then tap the photo to place it or drag its marker to reposition. Pinch or scroll to zoom; drag empty space to pan.</p>
     </dialog>
 
     <div id="notice" class="notice" role="status" aria-live="polite"></div>

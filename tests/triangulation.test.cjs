@@ -24,6 +24,47 @@ test("calculates the requested example using distortion-corrected normalized poi
   assert.equal(result.Y, -100);
 });
 
+test("calculates vertical-coordinate height and optional percent error from existing points", () => {
+  const top = { X: 20, Y: -100, Z: 2000 };
+  const bottom = { X: 22, Y: 100, Z: 2100 };
+
+  const withoutActualHeight = Triangulation.calculateHeight({ top, bottom });
+  assert.equal(withoutActualHeight.height, 200);
+  assert.equal(withoutActualHeight.percentError, null);
+  assert.equal(
+    Triangulation.calculateHeight({ top, bottom, actualHeight: "" }).percentError,
+    null
+  );
+
+  const comparison = Triangulation.calculateHeight({ top, bottom, actualHeight: 210 });
+  assert.equal(comparison.height, 200);
+  assert.equal(comparison.actualHeight, 210);
+  assert.equal(comparison.absoluteDifference, 10);
+  assert.ok(Math.abs(comparison.percentError - (10 / 210) * 100) < 1e-12);
+});
+
+test("rejects invalid actual height and incomplete 3D coordinates", () => {
+  const top = { X: 20, Y: -100, Z: 2000 };
+  const bottom = { X: 22, Y: 100, Z: 2100 };
+
+  [0, -1, Number.NaN, "invalid"].forEach((actualHeight) => {
+    assert.throws(
+      () => Triangulation.calculateHeight({ top, bottom, actualHeight }),
+      /valid actual object height/
+    );
+  });
+  ["X", "Y", "Z"].forEach((coordinate) => {
+    const incompleteTop = { ...top, [coordinate]: undefined };
+    const nonnumericTop = { ...top, [coordinate]: "invalid" };
+    [incompleteTop, nonnumericTop].forEach((invalidTop) => {
+      assert.throws(
+        () => Triangulation.calculateHeight({ top: invalidTop, bottom }),
+        /finite X, Y, and Z coordinates/
+      );
+    });
+  });
+});
+
 test("rejects a missing or invalid principal point", () => {
   const matrix = sampleCameraMatrix.map((row) => [...row]);
   matrix[0][2] = Number.NaN;

@@ -414,6 +414,18 @@ h2 {
   background: #f7f9ff;
 }
 
+.button-primary {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 5px 12px rgba(65, 105, 225, 0.2);
+}
+
+.button-primary:hover:not(:disabled) {
+  border-color: var(--blue-dark);
+  background: var(--blue-dark);
+}
+
 .button-secondary > span {
   font-size: 19px;
   font-weight: 500;
@@ -442,19 +454,9 @@ h2 {
 
 .triangulation-panel {
   margin: 0 0 16px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #fff;
 }
 
-.triangulation-panel h3 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.triangulation-note,
-.triangulation-footnote {
+.triangulation-note {
   color: #78859b;
   font-size: 12px;
   line-height: 1.5;
@@ -505,11 +507,6 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-.triangulation-footnote {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
 .unit-control {
   max-width: 330px;
   margin-bottom: 16px;
@@ -546,9 +543,44 @@ h2 {
   background: #f4f7ff;
 }
 
+.height-comparison {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.height-comparison[hidden],
+.triangulation-results[hidden],
+.triangulation-details[hidden] {
+  display: none;
+}
+
+.height-comparison p {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 8px;
+  margin: 0;
+  color: #53617a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .actual-result {
   border: 1px solid var(--line);
   background: #fff;
+}
+
+.triangulation-details {
+  margin-top: 12px;
+}
+
+.triangulation-details summary {
+  color: #78859b;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .result-label {
@@ -886,11 +918,15 @@ h2 {
 }
 
 .photo-dialog {
-  position: relative;
+  position: fixed;
+  top: 50%;
+  left: 50%;
   width: min(900px, calc(100vw - 32px));
   max-width: none;
   max-height: calc(100dvh - 32px);
+  margin: 0;
   padding: 40px 16px 12px;
+  transform: translate(-50%, -50%);
   overflow: auto;
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 16px;
@@ -936,6 +972,37 @@ h2 {
 .zoom-controls button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+.zoom-point-controls {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.zoom-point-selector {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #d3d9e5;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.zoom-point-selector-top.is-active {
+  border-color: #42a66b;
+  background: rgba(35, 123, 69, 0.4);
+  color: #d9f5e2;
+}
+
+.zoom-point-selector-bottom.is-active {
+  border-color: #4a80e5;
+  background: rgba(49, 86, 198, 0.4);
+  color: #e0e9ff;
 }
 
 .zoom-controls #zoom-level {

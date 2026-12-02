@@ -10,11 +10,17 @@ const photoCount = document.querySelector("#photo-count");
 const unitsSelect = document.querySelector("#units");
 const actualHeightInput = document.querySelector("#actual-height");
 const errorMessage = document.querySelector("#error-message");
+const calculatedHeight = document.querySelector("#calculated-height");
+const calculatedUnit = document.querySelector("#calculated-unit");
+const heightComparison = document.querySelector("#height-comparison");
+const heightDifference = document.querySelector("#height-difference");
+const percentError = document.querySelector("#percent-error");
 const notice = document.querySelector("#notice");
 const calibrationLoadStatus = document.querySelector("#calibration-load-status");
 const calculatePointButton = document.querySelector("#calculate-point");
 const triangulationMessage = document.querySelector("#triangulation-message");
 const triangulationResult = document.querySelector("#triangulation-result");
+const triangulationDetails = document.querySelector("#triangulation-details");
 const photoDialog = document.querySelector("#photo-dialog");
 const zoomedPhotoStage = document.querySelector("#zoomed-photo-stage");
 const zoomedPhotoContent = document.querySelector("#zoomed-photo-content");
@@ -31,8 +37,11 @@ let noticeTimeout;
 let zoomedPhotoId = null;
 let activePointDrag = null;
 let calibrationProfiles = [];
+let currentUnits = unitsSelect.value;
+let lastTriangulationResults = null;
 const MIN_PHOTO_ZOOM = 1;
 const MAX_PHOTO_ZOOM = 6;
+const UNIT_TO_MILLIMETERS = { cm: 10, in: 25.4, mm: 1 };
 const zoomPointers = new Map();
 let photoZoomScale = MIN_PHOTO_ZOOM;
 let photoZoomX = 0;
@@ -114,6 +123,15 @@ function renderZoomPhotoMarkers() {
   zoomedPhotoContent.querySelectorAll(".point-marker").forEach((marker) => marker.remove());
   zoomedPhotoContent.insertAdjacentHTML("beforeend", `${renderPointMarker(photo, "top")}${renderPointMarker(photo, "bottom")}`);
   positionPointMarkers(photo, zoomedPhotoContent);
+  updateZoomPointSelectors(photo);
+}
+
+function updateZoomPointSelectors(photo) {
+  document.querySelectorAll(".zoom-point-selector").forEach((button) => {
+    const isActive = button.dataset.zoomSelectPoint === photo.activePoint;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
 }
 
 function constrainPhotoZoomOffsets() {
@@ -348,18 +366,18 @@ function renderCalibrationControls(photo) {
   const matrix = profile && photo.imageWidth && photo.imageHeight
     ? Calibration.cameraMatrixForImage(profile, photo.imageWidth, photo.imageHeight)
     : null;
-  let status = "Optional: choose the focus setting used for this photo. Each profile is provisional.";
+  let status = "Optional: choose the focus setting used for this photo.";
 
   if (profile && !photo.imageWidth) {
-    status = `${profile.display_name} · PROVISIONAL. Reading oriented image dimensions…`;
+    status = `${profile.display_name}. Reading oriented image dimensions…`;
   } else if (profile && !matrix) {
-    status = `${profile.display_name} · PROVISIONAL. Warning: this image (${photo.imageWidth} × ${photo.imageHeight}) has an incompatible aspect ratio; corrected coordinates are unavailable.`;
+    status = `${profile.display_name}. Warning: this image (${photo.imageWidth} × ${photo.imageHeight}) has an incompatible aspect ratio; corrected coordinates are unavailable.`;
   } else if (profile) {
     const resolutionNote =
       photo.imageWidth === profile.image_width && photo.imageHeight === profile.image_height
         ? `Using ${photo.imageWidth} × ${photo.imageHeight} calibration dimensions.`
         : `Intrinsic matrix scaled for ${photo.imageWidth} × ${photo.imageHeight}; distortion coefficients are unchanged.`;
-    status = `${profile.display_name} · PROVISIONAL. ${resolutionNote}`;
+    status = `${profile.display_name}. ${resolutionNote}`;
   }
 
   if (photo.calibrationError) {
@@ -372,7 +390,7 @@ function renderCalibrationControls(photo) {
         Camera calibration
         <select id="calibration-${photo.id}" class="calibration-select" data-calibration-profile="${photo.id}"${calibrationProfiles.length ? "" : " disabled"}>
           <option value="">No profile selected</option>
-          ${calibrationProfiles.map((item) => `<option value="${item.profile_id}"${item.profile_id === photo.calibrationProfileId ? " selected" : ""}>${item.display_name} (provisional)</option>`).join("")}
+          ${calibrationProfiles.map((item) => `<option value="${item.profile_id}"${item.profile_id === photo.calibrationProfileId ? " selected" : ""}>${item.display_name}</option>`).join("")}
         </select>
       </label>
       <p class="calibration-status${profile && !matrix ? " is-warning" : ""}" data-calibration-status="${photo.id}">${status}</p>
@@ -492,7 +510,7 @@ function renderPhotoCards() {
           position === 1
             ? `<div class="baseline-note">Leftmost photo · Starting position</div>`
             : `<label class="distance-field" for="distance-${position}">
-              ${position === 2 ? "Horizontal baseline (Photo 1 to Photo 2)" : "Distance from Photo 1"}
+              ${position === 2 ? "Horizontal baseline distance (Photo 1 to Photo 2)" : "Distance from Photo 1"}
               <span class="distance-input-wrap">
                 <input class="distance-input" id="distance-${position}" name="distance-${position}" data-distance-input="${photo.id}" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 15">
                 <span class="distance-unit">${unitsSelect.value}</span>
@@ -574,13 +592,27 @@ function copyPoint(point) {
 }
 
 function clearTriangulationResults() {
+  lastTriangulationResults = null;
   triangulationMessage.hidden = true;
   triangulationMessage.textContent = "";
+  triangulationDetails.hidden = true;
+  triangulationDetails.open = false;
   triangulationResult.hidden = true;
   triangulationResult.replaceChildren();
+  calculatedHeight.textContent = "—";
+  calculatedUnit.textContent = unitsSelect.value;
+  heightComparison.hidden = true;
+  heightDifference.textContent = "";
+  percentError.textContent = "";
+  updateActualHeightMessage();
 }
 
 function getTriangulationInputs() {
+  const units = unitsSelect.value;
+  if (!UNIT_TO_MILLIMETERS[units]) {
+    return { error: "Select a supported unit (cm, in, or mm) before calculating." };
+  }
+
   const photoData = getPhotoMeasurementData();
   if (photoData.length < 2) {
     return { error: "Upload at least two photos before calculating a 3D point." };
@@ -593,8 +625,10 @@ function getTriangulationInputs() {
   }
 
   for (const [position, photo] of [[1, first], [2, second]]) {
-    if (!photo.topPoint || !photo.bottomPoint) {
-      return { error: `Select both the top and bottom points in Photo ${position}.` };
+    for (const type of ["top", "bottom"]) {
+      if (!photo[`${type}Point`]) {
+        return { error: `Select the ${type} point in Photo ${position}.` };
+      }
     }
   }
 
@@ -640,6 +674,7 @@ function getTriangulationInputs() {
     profile,
     cameraMatrix,
     baseline: second.distanceFromPhoto1,
+    units,
   };
 }
 
@@ -659,11 +694,11 @@ function formatTriangulationNumber(value) {
 
 function renderTriangulationResults(inputs, top, bottom) {
   const { first, second, profile } = inputs;
-  const unit = unitsSelect.value;
+  const unit = inputs.units;
   const results = document.createDocumentFragment();
   const profileLine = document.createElement("p");
   profileLine.className = "triangulation-profile";
-  profileLine.textContent = `Calibration profile: ${profile.display_name} · PROVISIONAL`;
+  profileLine.textContent = `Calibration profile: ${profile.display_name}`;
   results.append(profileLine);
 
   [["Top point", first.topPoint, second.topPoint, top], ["Bottom point", first.bottomPoint, second.bottomPoint, bottom]]
@@ -687,14 +722,10 @@ function renderTriangulationResults(inputs, top, bottom) {
       results.append(card);
     });
 
-  const note = document.createElement("p");
-  note.className = "triangulation-footnote";
-  note.textContent =
-    `Lens-distortion-corrected coordinates are used; original clicked pixels remain shown above. ` +
-    `X, Y, and Z use the baseline units (${unit}). Manual correspondence and the no-rotation assumption cannot be verified automatically.`;
-  results.append(note);
   triangulationResult.replaceChildren(results);
   triangulationResult.hidden = false;
+  triangulationDetails.hidden = false;
+  triangulationDetails.open = false;
 }
 
 function calculateTriangulatedPoints() {
@@ -715,7 +746,9 @@ function calculateTriangulatedPoints() {
     });
     const top = calculate(inputs.first.topPoint, inputs.second.topPoint);
     const bottom = calculate(inputs.first.bottomPoint, inputs.second.bottomPoint);
+    lastTriangulationResults = { top, bottom, units: inputs.units };
     renderTriangulationResults(inputs, top, bottom);
+    updateActualHeightMessage();
   } catch (error) {
     if (!(error instanceof RangeError) && !(error instanceof TypeError)) {
       throw error;
@@ -738,32 +771,120 @@ window.getPhotoMeasurementData = getPhotoMeasurementData;
 
 function updateUnits() {
   const unit = unitsSelect.value;
-  document.querySelector("#estimated-unit").textContent = unit;
+  calculatedUnit.textContent = unit;
   document.querySelector("#actual-unit").textContent = unit;
   document.querySelectorAll(".distance-unit").forEach((label) => {
     label.textContent = unit;
   });
 }
 
-function updateActualHeightMessage() {
-  const value = actualHeightInput.value.trim();
+function handleUnitsChange() {
+  const nextUnit = unitsSelect.value;
+  const sourceScale = UNIT_TO_MILLIMETERS[currentUnits];
+  const targetScale = UNIT_TO_MILLIMETERS[nextUnit];
 
-  errorMessage.classList.remove("is-error");
+  if (sourceScale && targetScale && nextUnit !== currentUnits) {
+    const conversionFactor = sourceScale / targetScale;
+    photos.forEach((photo) => {
+      if (photo.distanceFromPhoto1 !== "") {
+        const distance = Number(photo.distanceFromPhoto1);
+        if (Number.isFinite(distance)) {
+          photo.distanceFromPhoto1 = String(distance * conversionFactor);
+        }
+      }
 
-  // This version validates the optional reference height but does not calculate error.
-  if (value === "") {
-    errorMessage.textContent = "Enter actual height to see error.";
-    return;
+      const input = photoList.querySelector(`[data-distance-input="${photo.id}"]`);
+      if (input) {
+        input.value = photo.distanceFromPhoto1;
+      }
+    });
+
+    const actualHeightValue = actualHeightInput.value.trim();
+    if (actualHeightValue !== "" && Number.isFinite(Number(actualHeightValue))) {
+      actualHeightInput.value = String(Number(actualHeightValue) * conversionFactor);
+    }
+    currentUnits = nextUnit;
   }
 
-  const height = Number(value);
-  if (!Number.isFinite(height) || height <= 0) {
-    errorMessage.textContent = "Enter a valid height greater than zero.";
+  updateUnits();
+  clearTriangulationResults();
+}
+
+function updateActualHeightMessage() {
+  errorMessage.classList.remove("is-error");
+  heightComparison.hidden = true;
+
+  const value = actualHeightInput.value.trim();
+  const hasActualHeight = value !== "";
+  const parsedActualHeight = hasActualHeight ? Number(value) : null;
+  const actualHeightIsInvalid =
+    actualHeightInput.validity.badInput ||
+    (hasActualHeight && (!Number.isFinite(parsedActualHeight) || parsedActualHeight <= 0));
+
+  if (!UNIT_TO_MILLIMETERS[unitsSelect.value]) {
+    calculatedHeight.textContent = "—";
+    errorMessage.textContent = "Select a supported unit (cm, in, or mm).";
     errorMessage.classList.add("is-error");
     return;
   }
 
-  errorMessage.textContent = "Error available after measurement.";
+  if (!lastTriangulationResults) {
+    calculatedHeight.textContent = "—";
+    calculatedUnit.textContent = unitsSelect.value;
+    if (actualHeightIsInvalid) {
+      errorMessage.textContent = "Enter a valid actual object height greater than zero.";
+      errorMessage.classList.add("is-error");
+    } else if (hasActualHeight) {
+      errorMessage.textContent = "Calculate both 3D points before comparing with the actual height.";
+    } else {
+      errorMessage.textContent = "";
+    }
+    return;
+  }
+
+  if (lastTriangulationResults.units !== unitsSelect.value) {
+    calculatedHeight.textContent = "—";
+    errorMessage.textContent = "The selected units do not match the triangulation results. Recalculate both points.";
+    errorMessage.classList.add("is-error");
+    return;
+  }
+
+  let comparison;
+  try {
+    comparison = Triangulation.calculateHeight({
+      top: lastTriangulationResults.top,
+      bottom: lastTriangulationResults.bottom,
+      actualHeight: actualHeightIsInvalid ? null : parsedActualHeight,
+    });
+  } catch (error) {
+    if (!(error instanceof RangeError) && !(error instanceof TypeError)) {
+      throw error;
+    }
+    calculatedHeight.textContent = "—";
+    errorMessage.textContent = error.message;
+    errorMessage.classList.add("is-error");
+    return;
+  }
+
+  calculatedHeight.textContent = formatTriangulationNumber(comparison.height);
+  calculatedUnit.textContent = lastTriangulationResults.units;
+
+  if (actualHeightIsInvalid) {
+    errorMessage.textContent = "Enter a valid actual object height greater than zero.";
+    errorMessage.classList.add("is-error");
+    return;
+  }
+
+  if (!hasActualHeight) {
+    errorMessage.textContent = "";
+    return;
+  }
+
+  heightDifference.textContent =
+    `${formatTriangulationNumber(comparison.absoluteDifference)} ${lastTriangulationResults.units}`;
+  percentError.textContent = `${formatTriangulationNumber(comparison.percentError)}%`;
+  heightComparison.hidden = false;
+  errorMessage.textContent = "";
 }
 
   zoomedPhotoStage.addEventListener("pointerdown", handleZoomPointerDown);
@@ -837,6 +958,14 @@ document.addEventListener("pointermove", (event) => {
     return;
   }
 
+  const previousPoint = photo[`${type}Point`];
+  if (
+    lastTriangulationResults &&
+    previousPoint &&
+    (previousPoint.x !== point.x || previousPoint.y !== point.y)
+  ) {
+    clearTriangulationResults();
+  }
   photo[`${type}Point`] = point;
   refreshCorrectedPoints(photo);
   updatePhotoMarkerPositions(photo);
@@ -1062,6 +1191,14 @@ document.querySelector("#close-photo-dialog").addEventListener("click", () => {
 });
 
 photoDialog.addEventListener("click", (event) => {
+  const selector = event.target instanceof Element
+    ? event.target.closest("[data-zoom-select-point]")
+    : null;
+  if (selector) {
+    selectPhotoPoint(zoomedPhotoId, selector.dataset.zoomSelectPoint);
+    return;
+  }
+
   const marker = event.target instanceof Element ? event.target.closest(".point-marker") : null;
   if (marker) {
     selectPhotoPoint(Number(marker.dataset.photoId), marker.dataset.pointMarker);
@@ -1083,10 +1220,7 @@ photoDialog.addEventListener("close", () => {
 });
 
 calculatePointButton.addEventListener("click", calculateTriangulatedPoints);
-unitsSelect.addEventListener("change", () => {
-  updateUnits();
-  clearTriangulationResults();
-});
+unitsSelect.addEventListener("change", handleUnitsChange);
 actualHeightInput.addEventListener("input", updateActualHeightMessage);
 
 renderPhotoCards();
@@ -1103,7 +1237,7 @@ async function loadCalibrationProfiles() {
     const data = await response.json();
     calibrationProfiles = Calibration.validateProfiles(data.profiles);
     calibrationLoadStatus.textContent =
-      `${calibrationProfiles.length} iPhone XS Wide 1x focus profiles are available; all are provisional.`;
+      `${calibrationProfiles.length} iPhone XS Wide 1x focus profiles are available.`;
   } catch (error) {
     console.error("Unable to load calibration profiles.", error);
     calibrationLoadStatus.textContent =
