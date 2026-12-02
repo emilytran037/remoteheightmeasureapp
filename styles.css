@@ -440,6 +440,76 @@ h2 {
   margin-bottom: 0;
 }
 
+.triangulation-panel {
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.triangulation-panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.triangulation-note,
+.triangulation-footnote {
+  color: #78859b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.triangulation-note {
+  margin: 7px 0 12px;
+}
+
+.triangulation-message {
+  margin: 10px 0 0;
+  color: #9a5c08;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.triangulation-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.triangulation-profile {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #53617a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.triangulation-point {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f4f7ff;
+}
+
+.triangulation-point h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.triangulation-point p {
+  margin: 5px 0 0;
+  color: #53617a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.triangulation-footnote {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .unit-control {
   max-width: 330px;
   margin-bottom: 16px;

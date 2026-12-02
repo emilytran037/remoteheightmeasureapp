@@ -78,6 +78,29 @@ test("converts browser display positions to the same original pixels at differen
   assert.deepEqual(atFullSize, sourcePoint);
 });
 
+test("converts points consistently when zoom and pan transform the displayed image", () => {
+  const sourcePoint = { x: 1008, y: 756 };
+  const atDefaultZoom = Calibration.pointFromDisplay(
+    20 + sourcePoint.x / 3.36,
+    30 + sourcePoint.y / 3.36,
+    { left: 20, top: 30, width: 1200, height: 900 },
+    4032,
+    3024,
+    false
+  );
+  const atZoomWithPan = Calibration.pointFromDisplay(
+    -180 + sourcePoint.x / 1.68,
+    75 + sourcePoint.y / 1.68,
+    { left: -180, top: 75, width: 2400, height: 1800 },
+    4032,
+    3024,
+    false
+  );
+
+  assert.deepEqual(atDefaultZoom, sourcePoint);
+  assert.deepEqual(atZoomWithPan, sourcePoint);
+});
+
 test("scales only the intrinsic matrix for a same-aspect-ratio image", () => {
   const profile = profiles[0];
   const scaled = Calibration.cameraMatrixForImage(profile, 2016, 1512);

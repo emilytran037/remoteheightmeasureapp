@@ -12,6 +12,9 @@ const actualHeightInput = document.querySelector("#actual-height");
 const errorMessage = document.querySelector("#error-message");
 const notice = document.querySelector("#notice");
 const calibrationLoadStatus = document.querySelector("#calibration-load-status");
+const calculatePointButton = document.querySelector("#calculate-point");
+const triangulationMessage = document.querySelector("#triangulation-message");
+const triangulationResult = document.querySelector("#triangulation-result");
 const photoDialog = document.querySelector("#photo-dialog");
 const zoomedPhotoStage = document.querySelector("#zoomed-photo-stage");
 const zoomedPhotoContent = document.querySelector("#zoomed-photo-content");
@@ -441,6 +444,7 @@ function renderPhotoPointControls(photo, position) {
 }
 
 function renderPhotoCards() {
+  clearTriangulationResults();
   photoList.innerHTML = "";
 
   photos.forEach((photo, index) => {
@@ -488,7 +492,7 @@ function renderPhotoCards() {
           position === 1
             ? `<div class="baseline-note">Leftmost photo · Starting position</div>`
             : `<label class="distance-field" for="distance-${position}">
-              Distance from Photo 1
+              ${position === 2 ? "Horizontal baseline (Photo 1 to Photo 2)" : "Distance from Photo 1"}
               <span class="distance-input-wrap">
                 <input class="distance-input" id="distance-${position}" name="distance-${position}" data-distance-input="${photo.id}" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 15">
                 <span class="distance-unit">${unitsSelect.value}</span>
@@ -567,6 +571,158 @@ function copyPoint(point) {
         }
       : null,
   };
+}
+
+function clearTriangulationResults() {
+  triangulationMessage.hidden = true;
+  triangulationMessage.textContent = "";
+  triangulationResult.hidden = true;
+  triangulationResult.replaceChildren();
+}
+
+function getTriangulationInputs() {
+  const photoData = getPhotoMeasurementData();
+  if (photoData.length < 2) {
+    return { error: "Upload at least two photos before calculating a 3D point." };
+  }
+
+  const first = photoData.find((photo) => photo.position === 1);
+  const second = photoData.find((photo) => photo.position === 2);
+  if (!first || !second) {
+    return { error: "Upload photos in both the Photo 1 and Photo 2 positions to calculate a 3D point." };
+  }
+
+  for (const [position, photo] of [[1, first], [2, second]]) {
+    if (!photo.topPoint || !photo.bottomPoint) {
+      return { error: `Select both the top and bottom points in Photo ${position}.` };
+    }
+  }
+
+  if (!first.calibrationProfileId || !second.calibrationProfileId) {
+    return { error: "Select a calibration profile for both Photo 1 and Photo 2." };
+  }
+  if (first.calibrationProfileId !== second.calibrationProfileId) {
+    return { error: "Photo 1 and Photo 2 must use the same calibration profile for this two-photo model." };
+  }
+
+  const profile = calibrationProfiles.find((item) => item.profile_id === first.calibrationProfileId);
+  if (!profile) {
+    return { error: "The selected calibration profile is unavailable. Check that the profile data loaded correctly." };
+  }
+
+  if (!first.imageWidth || !first.imageHeight || !second.imageWidth || !second.imageHeight) {
+    return { error: "Wait for both photos to finish loading before calculating." };
+  }
+
+  const cameraMatrix = Calibration.cameraMatrixForImage(profile, first.imageWidth, first.imageHeight);
+  const secondCameraMatrix = Calibration.cameraMatrixForImage(profile, second.imageWidth, second.imageHeight);
+  if (!cameraMatrix || !secondCameraMatrix) {
+    return { error: "One or both photo resolutions are incompatible with this calibration profile." };
+  }
+
+  for (const [position, photo] of [[1, first], [2, second]]) {
+    for (const type of ["top", "bottom"]) {
+      const corrected = photo[`${type}Point`].undistortedCameraCoordinates;
+      if (!corrected || corrected.profileId !== profile.profile_id || !corrected.normalized) {
+        return {
+          error: `Distortion-corrected ${type} coordinates are unavailable for Photo ${position}. Check its profile and image compatibility.`,
+        };
+      }
+    }
+    if (photo.topPoint.y >= photo.bottomPoint.y) {
+      return { error: `The top and bottom selections appear reversed or overlapping in Photo ${position}.` };
+    }
+  }
+
+  return {
+    first,
+    second,
+    profile,
+    cameraMatrix,
+    baseline: second.distanceFromPhoto1,
+  };
+}
+
+function makeResultLine(label, value) {
+  const line = document.createElement("p");
+  const labelElement = document.createElement("strong");
+  labelElement.textContent = `${label}: `;
+  const valueElement = document.createElement("span");
+  valueElement.textContent = value;
+  line.append(labelElement, valueElement);
+  return line;
+}
+
+function formatTriangulationNumber(value) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function renderTriangulationResults(inputs, top, bottom) {
+  const { first, second, profile } = inputs;
+  const unit = unitsSelect.value;
+  const results = document.createDocumentFragment();
+  const profileLine = document.createElement("p");
+  profileLine.className = "triangulation-profile";
+  profileLine.textContent = `Calibration profile: ${profile.display_name} · PROVISIONAL`;
+  results.append(profileLine);
+
+  [["Top point", first.topPoint, second.topPoint, top], ["Bottom point", first.bottomPoint, second.bottomPoint, bottom]]
+    .forEach(([title, firstPoint, secondPoint, calculation]) => {
+      const card = document.createElement("section");
+      card.className = "triangulation-point";
+      const heading = document.createElement("h4");
+      heading.textContent = title;
+      card.append(heading);
+      card.append(
+        makeResultLine("Photo 1 original pixels", `(${firstPoint.x}, ${firstPoint.y}) px`),
+        makeResultLine("Photo 2 original pixels", `(${secondPoint.x}, ${secondPoint.y}) px`),
+        makeResultLine(
+          "Corrected horizontal disparity (Photo 1 pixel scale)",
+          `${formatTriangulationNumber(calculation.disparity)} px`
+        ),
+        makeResultLine("X", `${formatTriangulationNumber(calculation.X)} ${unit}`),
+        makeResultLine("Y", `${formatTriangulationNumber(calculation.Y)} ${unit}`),
+        makeResultLine("Z / depth", `${formatTriangulationNumber(calculation.Z)} ${unit}`)
+      );
+      results.append(card);
+    });
+
+  const note = document.createElement("p");
+  note.className = "triangulation-footnote";
+  note.textContent =
+    `Lens-distortion-corrected coordinates are used; original clicked pixels remain shown above. ` +
+    `X, Y, and Z use the baseline units (${unit}). Manual correspondence and the no-rotation assumption cannot be verified automatically.`;
+  results.append(note);
+  triangulationResult.replaceChildren(results);
+  triangulationResult.hidden = false;
+}
+
+function calculateTriangulatedPoints() {
+  clearTriangulationResults();
+  const inputs = getTriangulationInputs();
+  if (inputs.error) {
+    triangulationMessage.textContent = inputs.error;
+    triangulationMessage.hidden = false;
+    return;
+  }
+
+  try {
+    const calculate = (firstPoint, secondPoint) => Triangulation.calculatePoint({
+      cameraMatrix: inputs.cameraMatrix,
+      normalizedPoint1: firstPoint.undistortedCameraCoordinates.normalized,
+      normalizedPoint2: secondPoint.undistortedCameraCoordinates.normalized,
+      baseline: inputs.baseline,
+    });
+    const top = calculate(inputs.first.topPoint, inputs.second.topPoint);
+    const bottom = calculate(inputs.first.bottomPoint, inputs.second.bottomPoint);
+    renderTriangulationResults(inputs, top, bottom);
+  } catch (error) {
+    if (!(error instanceof RangeError) && !(error instanceof TypeError)) {
+      throw error;
+    }
+    triangulationMessage.textContent = error.message;
+    triangulationMessage.hidden = false;
+  }
 }
 
 function showNotice(message) {
@@ -799,6 +955,7 @@ photoList.addEventListener("input", (event) => {
   const photo = photos.find((item) => item.id === Number(input.dataset.distanceInput));
   if (photo) {
     photo.distanceFromPhoto1 = input.value;
+    clearTriangulationResults();
   }
 });
 
@@ -925,7 +1082,11 @@ photoDialog.addEventListener("close", () => {
   zoomedPhotoStage.classList.remove("is-panning");
 });
 
-unitsSelect.addEventListener("change", updateUnits);
+calculatePointButton.addEventListener("click", calculateTriangulatedPoints);
+unitsSelect.addEventListener("change", () => {
+  updateUnits();
+  clearTriangulationResults();
+});
 actualHeightInput.addEventListener("input", updateActualHeightMessage);
 
 renderPhotoCards();
