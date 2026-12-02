@@ -384,6 +384,10 @@ h2 {
   margin-top: 12px;
 }
 
+.photo-actions[hidden] {
+  display: none;
+}
+
 .button {
   display: inline-flex;
   min-height: 46px;

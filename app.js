@@ -1,6 +1,6 @@
 "use strict";
 
-// Keep the measurement flow usable with two photos and cap the optional extras.
+// Keep extra-photo controls in code for later re-enabling.
 const MIN_PHOTOS = 2;
 const MAX_PHOTOS = 4;
 
@@ -479,7 +479,7 @@ function renderPhotoCards() {
           <span class="photo-badge">${position}</span>
           Photo ${position}
         </h3>
-        <button class="remove-photo" type="button" data-remove-position="${photo.id}" aria-label="Remove Photo ${position} position">
+        <button class="remove-photo" type="button" data-remove-position="${photo.id}" aria-label="Remove Photo ${position} position"${photos.length <= MIN_PHOTOS ? " hidden" : ""}>
           Remove
         </button>
       </div>
@@ -527,7 +527,7 @@ function renderPhotoCards() {
     }
   });
 
-  photoCount.textContent = `${photos.length} of ${MAX_PHOTOS} photos`;
+  photoCount.textContent = `${photos.length} photo positions`;
   addPhotoButton.disabled = photos.length >= MAX_PHOTOS;
   updateUnits();
   updatePointSelectionSummary();
@@ -538,15 +538,15 @@ function updatePointSelectionSummary() {
   const summary = document.querySelector("#point-selection-summary");
   const uploadedPhotos = photos.filter((photo) => photo.imageUrl);
   const completedPhotos = uploadedPhotos.filter((photo) => photo.topPoint && photo.bottomPoint);
-  const isComplete = uploadedPhotos.length >= MIN_PHOTOS && completedPhotos.length === uploadedPhotos.length;
+  const isComplete = uploadedPhotos.length === MIN_PHOTOS && completedPhotos.length === uploadedPhotos.length;
 
   summary.classList.toggle("is-complete", isComplete);
-  if (isComplete) {
-    summary.textContent = `Point selection complete for all ${uploadedPhotos.length} uploaded photos.`;
-  } else if (uploadedPhotos.length < MIN_PHOTOS) {
-    summary.textContent = `Upload at least ${MIN_PHOTOS} photos to complete point selection (${uploadedPhotos.length} uploaded).`;
+  if (uploadedPhotos.length !== MIN_PHOTOS) {
+    summary.textContent = `Upload ${MIN_PHOTOS} photos to continue (${uploadedPhotos.length} of ${MIN_PHOTOS} uploaded).`;
+  } else if (isComplete) {
+    summary.textContent = "Point selection complete for both photos.";
   } else {
-    summary.textContent = `${completedPhotos.length} of ${uploadedPhotos.length} uploaded photos have both points selected.`;
+    summary.textContent = `${completedPhotos.length} of ${MIN_PHOTOS} photos have both points selected.`;
   }
 }
 
@@ -614,8 +614,8 @@ function getTriangulationInputs() {
   }
 
   const photoData = getPhotoMeasurementData();
-  if (photoData.length < 2) {
-    return { error: "Upload at least two photos before calculating a 3D point." };
+  if (photoData.length !== MIN_PHOTOS) {
+    return { error: `Upload exactly ${MIN_PHOTOS} photos before calculating height.` };
   }
 
   const first = photoData.find((photo) => photo.position === 1);
@@ -1048,7 +1048,7 @@ photoList.addEventListener("click", (event) => {
 
   if (target.dataset.removePosition && photo) {
     if (photos.length <= MIN_PHOTOS) {
-      showNotice("At least two photo positions are needed for a measurement.");
+      showNotice(`Exactly ${MIN_PHOTOS} photo positions are required.`);
       return;
     }
 
