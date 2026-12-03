@@ -11,15 +11,24 @@ const profileData = JSON.parse(
 );
 const profiles = Calibration.validateProfiles(profileData.profiles);
 
-test("loads all three complete provisional five-coefficient profiles", () => {
+test("keeps the original profiles and selects the shared 1.5 m calibration by default", () => {
   assert.deepEqual(
     profiles.map((profile) => profile.profile_id),
     [
       "iphone-xs-wide-0.5m-trial4",
       "iphone-xs-wide-1.5m-trial4",
       "iphone-xs-wide-3.0m-trial4",
+      "iphone-xs-wide-1x-unified",
     ]
   );
+  assert.deepEqual(profileData.selectable_profile_ids, ["iphone-xs-wide-1x-unified"]);
+  assert.equal(profileData.default_profile_id, "iphone-xs-wide-1x-unified");
+  assert.equal(profiles[3].display_name, "iPhone XS Wide 1x");
+  assert.equal(profiles[3].source_profile_id, profiles[1].profile_id);
+  assert.equal(profiles[3].image_width, profiles[1].image_width);
+  assert.equal(profiles[3].image_height, profiles[1].image_height);
+  assert.deepEqual(profiles[3].camera_matrix, profiles[1].camera_matrix);
+  assert.deepEqual(profiles[3].distortion_coefficients, profiles[1].distortion_coefficients);
   profiles.forEach((profile) => {
     assert.equal(profile.camera_matrix.length, 3);
     assert.ok(profile.camera_matrix.every((row) => row.length === 3));

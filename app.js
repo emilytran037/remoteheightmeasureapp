@@ -32,11 +32,13 @@ const zoomOutButton = document.querySelector("#zoom-out");
 const zoomResetButton = document.querySelector("#zoom-reset");
 
 let nextPhotoId = 1;
+let defaultCalibrationProfileId = null;
+let selectableCalibrationProfiles = [];
+let calibrationProfiles = [];
 const photos = Array.from({ length: MIN_PHOTOS }, () => createPhotoSlot());
 let noticeTimeout;
 let zoomedPhotoId = null;
 let activePointDrag = null;
-let calibrationProfiles = [];
 let currentUnits = unitsSelect.value;
 let lastTriangulationResults = null;
 const MIN_PHOTO_ZOOM = 1;
@@ -57,7 +59,7 @@ function createPhotoSlot() {
     imageHeight: null,
     topPoint: null,
     bottomPoint: null,
-    calibrationProfileId: null,
+    calibrationProfileId: defaultCalibrationProfileId,
     activePoint: "top",
     distanceFromPhoto1: "",
   };
@@ -388,9 +390,9 @@ function renderCalibrationControls(photo) {
     <div class="calibration-control">
       <label class="calibration-field" for="calibration-${photo.id}">
         Camera calibration
-        <select id="calibration-${photo.id}" class="calibration-select" data-calibration-profile="${photo.id}"${calibrationProfiles.length ? "" : " disabled"}>
+        <select id="calibration-${photo.id}" class="calibration-select" data-calibration-profile="${photo.id}"${selectableCalibrationProfiles.length ? "" : " disabled"}>
           <option value="">No profile selected</option>
-          ${calibrationProfiles.map((item) => `<option value="${item.profile_id}"${item.profile_id === photo.calibrationProfileId ? " selected" : ""}>${item.display_name}</option>`).join("")}
+          ${selectableCalibrationProfiles.map((item) => `<option value="${item.profile_id}"${item.profile_id === photo.calibrationProfileId ? " selected" : ""}>${item.display_name}</option>`).join("")}
         </select>
       </label>
       <p class="calibration-status${profile && !matrix ? " is-warning" : ""}" data-calibration-status="${photo.id}">${status}</p>
@@ -1236,8 +1238,33 @@ async function loadCalibrationProfiles() {
 
     const data = await response.json();
     calibrationProfiles = Calibration.validateProfiles(data.profiles);
+    if (
+      !Array.isArray(data.selectable_profile_ids) ||
+      data.selectable_profile_ids.length === 0 ||
+      new Set(data.selectable_profile_ids).size !== data.selectable_profile_ids.length
+    ) {
+      throw new TypeError("Calibration profile selection must contain unique profile IDs.");
+    }
+
+    selectableCalibrationProfiles = data.selectable_profile_ids.map((profileId) => {
+      const profile = calibrationProfiles.find((item) => item.profile_id === profileId);
+      if (!profile) {
+        throw new TypeError(`Selectable calibration profile "${profileId}" is unavailable.`);
+      }
+      return profile;
+    });
+
+    defaultCalibrationProfileId = data.default_profile_id;
+    if (!selectableCalibrationProfiles.some((profile) => profile.profile_id === defaultCalibrationProfileId)) {
+      throw new TypeError("The default calibration profile must be selectable.");
+    }
+
+    photos.forEach((photo) => {
+      photo.calibrationProfileId = defaultCalibrationProfileId;
+      refreshCorrectedPoints(photo);
+    });
     calibrationLoadStatus.textContent =
-      `${calibrationProfiles.length} iPhone XS Wide 1x focus profiles are available.`;
+      `${selectableCalibrationProfiles.length} iPhone XS Wide 1x calibration profile${selectableCalibrationProfiles.length === 1 ? "" : "s"} available.`;
   } catch (error) {
     console.error("Unable to load calibration profiles.", error);
     calibrationLoadStatus.textContent =
