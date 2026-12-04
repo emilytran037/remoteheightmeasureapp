@@ -1,0 +1,114 @@
+{
+  "default_profile_id": "iphone-xs-wide-1x-unified",
+  "selectable_profile_ids": [
+    "iphone-xs-wide-1x-unified"
+  ],
+  "profiles": [
+    {
+      "profile_id": "iphone-xs-wide-0.5m-trial4",
+      "profile_name": "iphone_xs_wide_focus_0.5m_trial4",
+      "display_name": "iPhone XS Wide 1x — 0.5 m focus",
+      "camera": "Apple iPhone XS",
+      "lens": "Rear wide camera 1x",
+      "focus_distance_label": "0.5m",
+      "image_width": 4032,
+      "image_height": 3024,
+      "camera_matrix": [
+        [3068.973362911051, 0.0, 2065.467904927674],
+        [0.0, 3066.0437200479973, 1514.7978977576693],
+        [0.0, 0.0, 1.0]
+      ],
+      "distortion_model": "opencv-radtan-5",
+      "distortion_coefficients": [
+        0.11096232492393499,
+        -0.4091965315068773,
+        -2.9229458916106052e-05,
+        0.0004482153054972061,
+        0.48163559042102205
+      ],
+      "rms_reprojection_error": 0.7882297084806653,
+      "status": "provisional",
+      "source_profile_name": "iphone_xs_wide_focus_0.5m_trial4_without_IMG_6486",
+      "source_file": "iphone_xs_wide_focus_0.5m_trial4_without_IMG_6486.json"
+    },
+    {
+      "profile_id": "iphone-xs-wide-1.5m-trial4",
+      "profile_name": "iphone_xs_wide_focus_1.5m_trial4",
+      "display_name": "iPhone XS Wide 1x — 1.5 m focus",
+      "camera": "Apple iPhone XS",
+      "lens": "Rear wide camera 1x",
+      "focus_distance_label": "1.5m",
+      "image_width": 4032,
+      "image_height": 3024,
+      "camera_matrix": [
+        [3038.365784648481, 0.0, 2004.0068453689978],
+        [0.0, 3039.658250878179, 1567.609916308096],
+        [0.0, 0.0, 1.0]
+      ],
+      "distortion_model": "opencv-radtan-5",
+      "distortion_coefficients": [
+        0.031156756250115145,
+        -0.09508465297125754,
+        0.0030409964418492736,
+        -0.00410713644155109,
+        0.11135390454079275
+      ],
+      "rms_reprojection_error": 0.26847827882581027,
+      "status": "provisional",
+      "source_file": "iphone_xs_wide_focus_1.5m_trial4.json"
+    },
+    {
+      "profile_id": "iphone-xs-wide-3.0m-trial4",
+      "profile_name": "iphone_xs_wide_focus_3.0m_trial4",
+      "display_name": "iPhone XS Wide 1x — 3.0 m focus",
+      "camera": "Apple iPhone XS",
+      "lens": "Rear wide camera 1x",
+      "focus_distance_label": "3.0m",
+      "image_width": 4032,
+      "image_height": 3024,
+      "camera_matrix": [
+        [2998.533202432271, 0.0, 2039.9784740050404],
+        [0.0, 3013.3898971770186, 1746.625851834457],
+        [0.0, 0.0, 1.0]
+      ],
+      "distortion_model": "opencv-radtan-5",
+      "distortion_coefficients": [
+        -0.015347459579798998,
+        0.05709707345914901,
+        0.017494938504105183,
+        0.00204994998755324,
+        -0.05309024958117421
+      ],
+      "rms_reprojection_error": 0.20419834099751855,
+      "status": "provisional",
+      "source_file": "iphone_xs_wide_focus_3.0m_trial4.json"
+    },
+    {
+      "profile_id": "iphone-xs-wide-1x-unified",
+      "profile_name": "iphone_xs_wide_1x_unified",
+      "display_name": "iPhone XS Wide 1x",
+      "camera": "Apple iPhone XS",
+      "lens": "Rear wide camera 1x",
+      "focus_distance_label": "shared profile using 1.5m trial 4 parameters",
+      "image_width": 4032,
+      "image_height": 3024,
+      "camera_matrix": [
+        [3038.365784648481, 0.0, 2004.0068453689978],
+        [0.0, 3039.658250878179, 1567.609916308096],
+        [0.0, 0.0, 1.0]
+      ],
+      "distortion_model": "opencv-radtan-5",
+      "distortion_coefficients": [
+        0.031156756250115145,
+        -0.09508465297125754,
+        0.0030409964418492736,
+        -0.00410713644155109,
+        0.11135390454079275
+      ],
+      "rms_reprojection_error": 0.26847827882581027,
+      "status": "provisional",
+      "source_file": "iphone_xs_wide_focus_1.5m_trial4.json",
+      "source_profile_id": "iphone-xs-wide-1.5m-trial4"
+    }
+  ]
+}
